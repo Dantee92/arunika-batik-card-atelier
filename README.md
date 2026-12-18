@@ -10,7 +10,7 @@ the make.fun bounty
 Arunika is the light of dawn: you are Widya, the Dawn Artisan, travelling
 from dye house to dye house with a deck of wax, indigo and gold.
 
-**12 campaign ateliers · 96 collectible cards · 4 modes · 24 achievements**
+**18 campaign ateliers · 144 collectible cards · 6 modes · 36 achievements · 24 puzzles**
 
 ## The four motifs
 
@@ -43,23 +43,30 @@ line is computed from its real hand ("guards 3 Truntum trump cards",
 read and counter. You also get a hint button, two undos per duel, and
 a 3-step tutorial.
 
-## Four modes
+## Six modes
 
-- **Campaign** — 12 ateliers from Pekalongan to the Arunika Dawn
-  Palace, each with its own rival, locked trump, heart total, AI tier
-  and house rule (double Starlight, shifting trump, streaks dealing
-  double damage…).
+- **Campaign** — 18 ateliers from Pekalongan past the Arunika Dawn
+  Palace to the Second Dawn (Klaten, Jepara, Banyuwangi, Wonosobo,
+  Salatiga…), each with its own rival, locked trump, heart total,
+  AI tier and house rule (double Starlight, shifting trump, streaks
+  dealing double damage…).
+- **Grand Tour** — a three-rival gauntlet (Apprentice → Artisan →
+  Master) where your heart carries between duels, patched +6 per win.
+- **Motif Draft** — pick 1 of 3 court cards from three motifs to
+  weave into your opening hand, trump already face-up on the table.
 - **Duel AI** — three rival tiers: Apprentice (loose cloth), Artisan
   (wins as cheaply as possible), Master (baits with low leads, protects
   trump courts, counters your scouted card).
 - **Daily Motif** — today's seeded deck and trump, same for everyone.
-- **Puzzle Hand** — 12 exact-job puzzles: win cheapest, win without
+- **Puzzle Hand** — 24 exact-job puzzles: win cheapest, win without
   trump, lose but trigger a Ward, cut trump with Slash, win with
   Starlight.
 
 Winning tricks dyes cards into your **album**: 4 motifs × 12 ranks ×
-2 finishes (Indigo and Gold Foil) = **96 cards**, beside **24
-achievements**, lifetime statistics and recent match history. Progress
+3 finishes (Indigo, Gold Foil, and Sogan Night for combo-x5 or Raja
+wins) = **144 cards**, beside **36 achievements**, 12 weekly quests,
+a 10-step artisan title ladder, lifetime statistics and recent
+match history. Progress
 saves in `localStorage`; sound is synthesized gamelan-like plucks
 (WebAudio, mutable), and the whole game is static files with no build
 step and no network requests.
@@ -79,8 +86,12 @@ writes the judge dossier with `vendor/makefun-game.ts`.
 
 ## Source layout
 
-- `game/src/data.js` — motifs, 96-card collection, 12 ateliers,
-  24 achievements, puzzles
+- `game/src/data.js` — motifs, base collection, first 12 ateliers,
+  achievements, puzzles
+- `game/src/expansion.js` — V2: 6 more ateliers (18), Sogan Night
+  finish (144 cards), Grand Tour rivals, draft pool, 12 more
+  puzzles/achievements, weekly quests, title ladder
+- `game/src/draft.js` — Motif Draft pick screen and Grand Tour gate
 - `game/src/rules.js` — seeded decks, legal plays, trick strength,
   motif powers, scoring, puzzle judging
 - `game/src/ai.js` — three rival tiers, readable intent, player hint

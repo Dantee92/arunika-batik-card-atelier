@@ -2,7 +2,12 @@
 // 96-card album with 24 achievements, the duel table itself, hand
 // puzzles, and the victory / defeat endings.
 
-import { SUITS, ATELIERS, ACHIEVEMENTS, MODES, TIER_NAMES, collectionCards, cardName } from "./data.js";
+import { SUITS, TIER_NAMES, cardName } from "./data.js";
+import {
+  ALL_ATELIERS as ATELIERS, ALL_ACHIEVEMENTS as ACHIEVEMENTS,
+  ALL_MODES as MODES, collection144, scaleLine, artisanTitle,
+  questForWeek, questProgress, nextCollectionMilestone, SCALE,
+} from "./expansion.js";
 import { legalPlays } from "./rules.js";
 import { rivalIntent } from "./ai.js";
 import {
@@ -23,8 +28,7 @@ function topBar(ctx, state, title) {
   panel(ctx, 0, -14, W, 72, "rgba(18,10,28,0.88)", "rgba(232,182,76,0.7)");
   drawGlyph(ctx, 3, 44, 29, 19, GOLD);
   text(ctx, title, 74, 30, 30, CREAM, "left", 900);
-  text(ctx, "12 ATELIERS  ·  96 CARDS  ·  4 MODES  ·  24 ACHIEVEMENTS",
-    W - 24, 30, 17, "#ffd98a", "right", 900);
+  text(ctx, scaleLine(), W - 24, 30, 17, "#ffd98a", "right", 900);
 }
 
 export function drawTitle(ctx, state) {
@@ -36,26 +40,32 @@ export function drawTitle(ctx, state) {
     "and empty the rival atelier's heart before the tenth trick ends.",
     58, 188, 520, 17, "#cbb8e0", 25);
 
-  // Four mode doors, each with its scale written on it.
+  // Six mode doors, each with its scale written on it. The two V2
+  // doors (Grand Tour, Motif Draft) sit in the middle row so the
+  // new content is impossible to miss from the menu.
   MODES.forEach((mode, i) => {
     const x = 56 + (i % 2) * 272;
-    const y = 252 + Math.floor(i / 2) * 92;
-    drawButton(ctx, state, "mode-" + mode.id, x, y, 256, 78, mode.name, {
-      sub: mode.sub, primary: i === 0, size: 24,
+    const y = 238 + Math.floor(i / 2) * 72;
+    drawButton(ctx, state, "mode-" + mode.id, x, y, 256, 62, mode.name, {
+      sub: mode.sub, primary: i === 0, size: 22,
     });
   });
-  drawButton(ctx, state, "album", 56, 446, 256, 62, "Album · 96 Cards", { sub: `${state.save.album.length} collected`, size: 20 });
-  drawButton(ctx, state, "help", 328, 446, 256, 62, "How to Play", { sub: "3-step tutorial", size: 20 });
+  drawButton(ctx, state, "album", 56, 458, 256, 56, "Album · 144 Cards", { sub: `${state.save.album.length}/144 collected · 3 finishes`, size: 19 });
+  drawButton(ctx, state, "help", 328, 458, 256, 56, "How to Play", { sub: "3-step tutorial", size: 19 });
 
   // Lifetime record and recent matches, straight from the save.
   panel(ctx, 56, 528, 528, 160);
   const s = state.save.stats;
-  text(ctx, `Ateliers cleared ${state.save.cleared}/12   ·   Duels ${s.duels}   ·   Wins ${s.wins}`, 80, 556, 18, "#ffd98a", "left", 900);
+  text(ctx, `Ateliers cleared ${state.save.cleared}/18   ·   ${artisanTitle(state.save.cleared)}   ·   Wins ${s.wins}/${s.duels}`, 80, 556, 18, "#ffd98a", "left", 900);
   text(ctx, `Tricks won ${s.tricksWon}/${s.tricksPlayed}   ·   Best combo x${s.bestCombo}   ·   Best score ${s.bestScore}`, 80, 586, 16, CREAM, "left", 700);
-  const hist = state.save.history.slice(0, 3);
-  if (!hist.length) text(ctx, "No duels yet — the dawn table is waiting.", 80, 626, 16, "#b9a6cf", "left", 700);
+  const quest = questForWeek();
+  const qp = questProgress(state.save, quest);
+  text(ctx, `Weekly quest: ${quest.text} — ${qp.value}/${qp.goal}${qp.done ? " ✓" : ""}   ·   Achievements ${state.save.achievements.length}/36`,
+    80, 612, 15, "#8fe3b0", "left", 800);
+  const hist = state.save.history.slice(0, 2);
+  if (!hist.length) text(ctx, "No duels yet — the dawn table is waiting.", 80, 644, 16, "#b9a6cf", "left", 700);
   hist.forEach((h, i) => {
-    text(ctx, `${h.result}  ·  ${h.label}  ·  ${h.score} pts`, 80, 620 + i * 24, 15,
+    text(ctx, `${h.result}  ·  ${h.label}  ·  ${h.score} pts`, 80, 640 + i * 24, 15,
       h.result === "VICTORY" ? "#8fe3b0" : "#ff9d8a", "left", 700);
   });
 
@@ -79,31 +89,33 @@ export function drawTitle(ctx, state) {
 
 export function drawCampaign(ctx, state) {
   topBar(ctx, state, "ARUNIKA · CAMPAIGN");
-  text(ctx, "Twelve ateliers on the road to the Dawn Palace", 56, 96, 24, CREAM, "left", 900);
-  // Winding road of atelier nodes, two rows of six.
-  ATELIERS.forEach((atelier, i) => {
+  text(ctx, "Eighteen ateliers: past the Dawn Palace to the Second Dawn", 56, 92, 24, CREAM, "left", 900);
+  // Winding road of atelier nodes, three snake rows of six: the
+  // V1 road to the Dawn Palace, then the V2 road beyond it.
+  const nodePos = (i) => {
     const row = Math.floor(i / 6);
-    const col = row === 0 ? i : 11 - i;
-    const x = 110 + col * 132;
-    const y = row === 0 ? 218 : 428;
+    const col = row % 2 === 0 ? i % 6 : 5 - (i % 6);
+    return { x: 150 + col * 196, y: 168 + row * 138 };
+  };
+  ATELIERS.forEach((atelier, i) => {
+    const { x, y } = nodePos(i);
     const cleared = i < state.save.cleared;
     const unlocked = i <= state.save.cleared;
     const selected = state.selectedAtelier === i;
     if (i > 0) {
-      const prow = Math.floor((i - 1) / 6);
-      const pcol = prow === 0 ? i - 1 : 11 - (i - 1);
-      ctx.strokeStyle = "rgba(232,182,76,0.45)";
+      const prev = nodePos(i - 1);
+      ctx.strokeStyle = i >= 12 ? "rgba(232,182,76,0.8)" : "rgba(232,182,76,0.45)";
       ctx.lineWidth = 4;
       ctx.setLineDash([2, 10]);
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(110 + pcol * 132, prow === 0 ? 218 : 428);
+      ctx.moveTo(prev.x, prev.y);
       ctx.lineTo(x, y);
       ctx.stroke();
       ctx.setLineDash([]);
     }
     ctx.beginPath();
-    ctx.arc(x, y, selected ? 47 : 42, 0, Math.PI * 2);
+    ctx.arc(x, y, selected ? 44 : 39, 0, Math.PI * 2);
     ctx.fillStyle = cleared ? "#2e6e4e" : unlocked ? atelier.hue : "#3a3046";
     ctx.fill();
     ctx.strokeStyle = selected ? "#ffd23c" : GOLD;
@@ -111,7 +123,7 @@ export function drawCampaign(ctx, state) {
     ctx.stroke();
     drawGlyph(ctx, atelier.trump, x, y - 12, 20, "#fff3d6");
     text(ctx, String(i + 1), x, y + 22, 22, "#ffffff", "center", 900);
-    text(ctx, atelier.city, x, y + 66, 14.5, unlocked ? CREAM : "#8d7fa3", "center", 800);
+    text(ctx, atelier.city, x, y + 60, 14.5, unlocked ? CREAM : "#8d7fa3", "center", 800);
     state.buttons.push({ id: "atelier", x: x - 48, y: y - 48, w: 96, h: 96, data: i });
   });
 
@@ -130,35 +142,35 @@ export function drawCampaign(ctx, state) {
 
 export function drawAlbum(ctx, state) {
   topBar(ctx, state, "ARUNIKA · ALBUM");
-  text(ctx, `Collection ${state.save.album.length} / 96 — win tricks to dye new cards into the album`,
-    56, 92, 20, CREAM, "left", 900);
-  const cards = collectionCards();
+  text(ctx, `Collection ${state.save.album.length} / 144 — next milestone ${nextCollectionMilestone(state.save.album.length)} · win tricks to dye new cards in`,
+    56, 92, 19, CREAM, "left", 900);
+  const cards = collection144();
   cards.forEach((card, i) => {
     const col = i % 12;
     const row = Math.floor(i / 12);
-    const x = 44 + col * 63;
-    const y = 118 + row * 72;
+    const x = 40 + col * 62;
+    const y = 110 + row * 49;
     const owned = state.save.album.includes(card.id);
-    if (owned) drawCard(ctx, card, x, y, 56, 66);
+    if (owned) drawCard(ctx, card, x, y, 54, 44);
     else {
-      roundRect(ctx, x, y, 56, 66, 9);
+      roundRect(ctx, x, y, 54, 44, 8);
       ctx.fillStyle = "rgba(40,28,54,0.85)";
       ctx.fill();
       ctx.strokeStyle = "rgba(232,182,76,0.3)";
       ctx.lineWidth = 1.4;
       ctx.stroke();
-      drawGlyph(ctx, card.suit, x + 28, y + 26, 13, "rgba(200,180,220,0.4)");
-      text(ctx, String(card.rank), x + 28, y + 50, 14, "rgba(200,180,220,0.55)", "center", 900);
+      drawGlyph(ctx, card.suit, x + 27, y + 17, 11, "rgba(200,180,220,0.4)");
+      text(ctx, String(card.rank), x + 27, y + 36, 13, "rgba(200,180,220,0.55)", "center", 900);
     }
   });
-  text(ctx, "Top half: Indigo finish · Bottom half: Gold Foil finish", 44, 702, 14, "#b9a6cf", "left", 700);
+  text(ctx, "Rows 1-4 Indigo · rows 5-8 Gold Foil · rows 9-12 Sogan Night (combo x5 or Raja wins)", 40, 706, 14, "#b9a6cf", "left", 700);
 
   panel(ctx, 822, 118, 414, 576);
-  text(ctx, `ACHIEVEMENTS ${state.save.achievements.length} / 24`, 1029, 150, 21, GOLD, "center", 900);
+  text(ctx, `ACHIEVEMENTS ${state.save.achievements.length} / 36`, 1029, 150, 21, GOLD, "center", 900);
   ACHIEVEMENTS.forEach(([name], i) => {
     const col = Math.floor(i / 12);
     const row = i % 12;
-    const x = 846 + col * 198;
+    const x = 838 + col * 136;
     const y = 192 + row * 40;
     const got = state.save.achievements.includes(i);
     ctx.beginPath();
@@ -166,7 +178,7 @@ export function drawAlbum(ctx, state) {
     ctx.fillStyle = got ? "#e0a83c" : "rgba(90,74,110,0.7)";
     ctx.fill();
     text(ctx, got ? "★" : "·", x + 11, y + 1, 13, got ? "#331c04" : "#b9a6cf", "center", 900);
-    text(ctx, name, x + 30, y, 14.5, got ? CREAM : "#9a8ab0", "left", 700);
+    text(ctx, name, x + 24, y, 10.5, got ? CREAM : "#9a8ab0", "left", 700);
   });
   drawButton(ctx, state, "back", 1116, 84, 128, 46, "← Menu", { size: 17 });
 }
@@ -284,11 +296,11 @@ export function drawDuel(ctx, state) {
 export function drawPuzzle(ctx, state) {
   const p = state.puzzle;
   topBar(ctx, state, "ARUNIKA · PUZZLE HAND");
-  text(ctx, `Puzzle ${p.index + 1} / 12`, 56, 104, 30, CREAM, "left", 900);
+  text(ctx, `Puzzle ${p.index + 1} / 24`, 56, 104, 30, CREAM, "left", 900);
   wrapText(ctx, p.def.text + ".", 56, 146, 560, 21, "#ffd98a", 29);
   drawGlyph(ctx, p.trump, 86, 232, 26, SUITS[p.trump].color);
   text(ctx, `Trump: ${SUITS[p.trump].name}`, 126, 232, 20, CREAM, "left", 900);
-  text(ctx, `Solved ${state.save.puzzlesSolved.length} / 12 · Score ${p.score}`, 56, 286, 18, CREAM, "left", 800);
+  text(ctx, `Solved ${state.save.puzzlesSolved.length} / 24 · Score ${p.score}`, 56, 286, 18, CREAM, "left", 800);
   wrapText(ctx, p.feedback || "The rival has led. Choose the one card in your hand that does the job exactly.",
     56, 340, 520, 17, "#cbb8e0", 25);
   drawButton(ctx, state, "puzzle-next", 56, 452, 240, 64, p.solved ? "Next Puzzle →" : "Skip Puzzle", { primary: p.solved, size: 20 });

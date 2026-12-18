@@ -195,8 +195,8 @@ export function drawCard(ctx, card, x, y, w, h, opts = {}) {
   ctx.fillStyle = "rgba(0,0,0,0.42)";
   ctx.fill();
   const body = ctx.createLinearGradient(x, y, x, y + h);
-  body.addColorStop(0, card.foil ? "#fff7dd" : "#fffaf0");
-  body.addColorStop(1, suit.pale);
+  body.addColorStop(0, card.night ? "#4a2c17" : card.foil ? "#fff7dd" : "#fffaf0");
+  body.addColorStop(1, card.night ? "#201106" : suit.pale);
   roundRect(ctx, x, y, w, h, 13);
   ctx.fillStyle = body;
   ctx.fill();
@@ -225,13 +225,13 @@ export function drawCard(ctx, card, x, y, w, h, opts = {}) {
 
   // Rank corners, big enough to read when shrunk.
   const rankSize = Math.max(19, w * 0.34);
-  text(ctx, String(card.rank), x + w * 0.17, y + h * 0.14, rankSize, suit.ink, "center", 900);
+  text(ctx, String(card.rank), x + w * 0.17, y + h * 0.14, rankSize, card.night ? "#ffe9c4" : suit.ink, "center", 900);
   drawGlyph(ctx, card.suit, x + w * 0.17, y + h * 0.27, w * 0.1, suit.color);
 
   // Name and power tag.
   if (w >= 74) {
-    text(ctx, RANK_NAMES[card.rank], x + w / 2, y + h * 0.83, Math.max(11, w * 0.135), suit.ink, "center", 800);
-    text(ctx, suit.short.toUpperCase(), x + w / 2, y + h * 0.925, Math.max(9, w * 0.11), suit.deep, "center", 800);
+    text(ctx, RANK_NAMES[card.rank], x + w / 2, y + h * 0.83, Math.max(11, w * 0.135), card.night ? "#ffe9c4" : suit.ink, "center", 800);
+    text(ctx, suit.short.toUpperCase(), x + w / 2, y + h * 0.925, Math.max(9, w * 0.11), card.night ? suit.pale : suit.deep, "center", 800);
   }
   const cost = courtCost(card);
   if (cost > 0 && w >= 60) {
@@ -246,6 +246,9 @@ export function drawCard(ctx, card, x, y, w, h, opts = {}) {
   }
   if (card.foil && w >= 74) {
     text(ctx, "GOLD FOIL", x + w / 2, y + 13, 9, "#9a6a14", "center", 900);
+  }
+  if (card.night && w >= 74) {
+    text(ctx, "SOGAN NIGHT", x + w / 2, y + 13, 9, "#e8b64c", "center", 900);
   }
   if (opts.dim) {
     roundRect(ctx, x, y, w, h, 13);

@@ -10,14 +10,14 @@ export function shotNameFromUrl() {
 
 export function stageShot(state, name, api) {
   // A lived-in save so counters, album and history read as real play.
-  state.save.cleared = Math.max(state.save.cleared, 5);
-  for (let id = 0; id < 64; id++)
+  state.save.cleared = Math.max(state.save.cleared, 13);
+  for (let id = 0; id < 110; id++)
     if (!state.save.album.includes(id)) state.save.album.push(id);
-  for (let i = 0; i < 14; i++)
+  for (let i = 0; i < 26; i++)
     if (!state.save.achievements.includes(i)) state.save.achievements.push(i);
   state.save.stats = { duels: 23, wins: 15, tricksWon: 131, tricksPlayed: 224, bestCombo: 5, bestScore: 148 };
   state.save.history = [
-    { label: "Truntum Star Loft", result: "VICTORY", score: 132, when: "2026-12-18" },
+    { label: "Sogan Night Works", result: "VICTORY", score: 141, when: "2026-12-18" },
     { label: "Kawung Garden", result: "VICTORY", score: 118, when: "2026-12-17" },
     { label: "Parang Blade Hall", result: "DEFEAT", score: 74, when: "2026-12-17" },
     { label: "Indigo Vat Court", result: "VICTORY", score: 121, when: "2026-12-16" },
@@ -25,7 +25,7 @@ export function stageShot(state, name, api) {
 
   if (name === "campaign") {
     state.screen = "campaign";
-    state.selectedAtelier = 5;
+    state.selectedAtelier = 13;
     return;
   }
   if (name === "album") {
@@ -34,7 +34,7 @@ export function stageShot(state, name, api) {
   }
 
   // Cover and end both begin from a real seeded campaign duel.
-  api.startMatch({ mode: "campaign", atelier: 4, seed: 20261218 });
+  api.startMatch({ mode: "campaign", atelier: 16, seed: 20261218 });
   const m = state.match;
   m.playerHand = [
     { suit: 0, rank: 12, foil: false, id: 11 },

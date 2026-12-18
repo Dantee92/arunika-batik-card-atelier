@@ -1,7 +1,13 @@
 // ARUNIKA — Batik Card Atelier. Boot, match flow, puzzle flow,
 // input (mouse, touch, keyboard) and the render loop.
 
-import { SUITS, ATELIERS, PUZZLES, TIER_NAMES, courtCost, cardName } from "./data.js";
+import { SUITS, TIER_NAMES, courtCost, cardName } from "./data.js";
+import {
+  ALL_ATELIERS as ATELIERS, ALL_PUZZLES as PUZZLES, EXTRA_HOUSE_RULES,
+  TOUR_RIVALS, TOUR_HEAL, draftOffers, bonusFinishIds,
+  questForWeek, questProgress,
+} from "./expansion.js";
+import { drawDraft, drawTourGate } from "./draft.js";
 import { makeRng, seedFromText, buildDeck, sortHand, legalPlays, compareTrick, powerTriggered, trickReward, judgePuzzle } from "./rules.js";
 import { chooseRivalCard, hintForPlayer } from "./ai.js";
 import { loadSave, storeSave, unlockAlbumCard, grantAchievement, recordMatch } from "./save.js";
@@ -29,7 +35,7 @@ const state = {
   view: { scale: 1, ox: 0, oy: 0 },
 };
 setMuted(state.save.muted);
-state.selectedAtelier = Math.min(state.save.cleared, 11);
+state.selectedAtelier = Math.min(state.save.cleared, 17);
 
 function save() {
   storeSave(state.save);
@@ -51,6 +57,10 @@ function collectionAchievements() {
   if (n >= 24) achievement(21);
   if (n >= 64) achievement(22);
   if (n >= 96) achievement(23);
+  if (n >= 120) achievement(30);
+  if (n >= 144) achievement(31);
+  if (state.save.album.some((id) => id >= 96)) achievement(29); // Sogan Night
+  if (questProgress(state.save, questForWeek()).done) achievement(35);
 }
 
 // ---------- match setup ----------
@@ -64,7 +74,7 @@ function houseRuleFor(mode, atelierIndex) {
     9: ["streak-double", "House rule: streaks deal double"],
     11: ["trump-shift", "House rule: trump shifts each trick"],
   };
-  const found = rules[atelierIndex];
+  const found = rules[atelierIndex] || EXTRA_HOUSE_RULES[atelierIndex];
   return found ? { id: found[0], text: found[1] } : { id: "none", text: "House rule: " + ATELIERS[atelierIndex].rule };
 }
 
@@ -88,9 +98,9 @@ export function startMatch(opts) {
     rivalHeart = a.heart;
     tier = a.tier;
     hue = a.hue;
-    modeLabel = `CAMPAIGN ${opts.atelier + 1}/12`;
+    modeLabel = `CAMPAIGN ${opts.atelier + 1}/18`;
     if (opts.atelier === 5) rivalInk = 5;
-    if (opts.atelier === 7) playerHeart = 24;
+    if (opts.atelier === 7 || opts.atelier === 15) playerHeart = 24;
   } else if (mode === "daily") {
     const today = new Date().toISOString().slice(0, 10);
     state.rng = makeRng(seedFromText("arunika-" + today));
@@ -100,6 +110,23 @@ export function startMatch(opts) {
     tier = 2;
     hue = SUITS[trump].color;
     modeLabel = "DAILY MOTIF";
+  } else if (mode === "tour") {
+    const stage = opts.tourStage || 0;
+    const rival = TOUR_RIVALS[stage];
+    rivalName = rival.name;
+    trump = rival.trump;
+    rivalHeart = rival.heart;
+    tier = rival.tier;
+    hue = rival.hue;
+    playerHeart = opts.carryHeart ?? 28;
+    modeLabel = `GRAND TOUR ${stage + 1}/3`;
+  } else if (mode === "draft") {
+    rivalName = "Bimo the Artisan";
+    trump = opts.trump ?? trump;
+    rivalHeart = 28;
+    tier = 2;
+    hue = "#1f9d74";
+    modeLabel = "MOTIF DRAFT";
   } else {
     rivalName = ["Sari the Apprentice", "Bimo the Artisan", "Master Canting"][tier - 1];
     rivalHeart = 20 + tier * 4;
@@ -110,6 +137,16 @@ export function startMatch(opts) {
   const deck = buildDeck(state.rng);
   const playerHand = sortHand(deck.splice(0, 6));
   const rivalHand = sortHand(deck.splice(0, 6));
+  if (opts.draftCard) {
+    // The drafted court replaces the lowest opening card; remove its
+    // twin from the deck so the same cloth never appears twice.
+    const twin = deck.findIndex((c) => c.id === opts.draftCard.id);
+    if (twin >= 0) deck.splice(twin, 1);
+    let lowest = 0;
+    playerHand.forEach((c, i) => { if (c.rank < playerHand[lowest].rank) lowest = i; });
+    playerHand[lowest] = { ...opts.draftCard };
+    sortHand(playerHand);
+  }
   const rule = houseRuleFor(mode, opts.atelier ?? -1);
   state.match = {
     mode, atelier: opts.atelier ?? -1, tier, trump, hue, modeLabel,
@@ -117,13 +154,18 @@ export function startMatch(opts) {
     scoutIndex: Math.floor(state.rng() * rivalHand.length),
     playerHeart, playerMaxHeart: playerHeart,
     rivalHeart, rivalMaxHeart: rivalHeart,
-    playerScore: 0, rivalScore: 0,
-    playerInk: 3, rivalInk,
+    playerScore: opts.carryScore || 0, rivalScore: 0,
+    tourStage: opts.tourStage || 0,
+    draftCardId: opts.draftCard ? opts.draftCard.id : -1,
+    playerInk: opts.draftCard ? 6 : 3, rivalInk,
     playerTricks: 0, rivalTricks: 0,
     trickNo: 1, streak: 0, bestStreak: 0,
     trick: { leader: "player", playerCard: null, rivalCard: null },
     trickWinner: null, turn: "player", timer: 0, animT: 1,
-    banner: "", message: `Trump is ${SUITS[trump].name}. You lead the first trick — tap a glowing card.`,
+    banner: "",
+    message: opts.draftCard
+      ? `Trump is ${SUITS[trump].name}. Your drafted ${cardName(opts.draftCard)} is in hand, ink waived — tap a glowing card.`
+      : `Trump is ${SUITS[trump].name}. You lead the first trick — tap a glowing card.`,
     undos: 2, snapshot: null, hintCard: null, selected: 0,
     houseRule: rule.id, houseRuleText: rule.text,
     flags: { courts: [], lowHeart: false },
@@ -230,11 +272,14 @@ function resolveTrick() {
     if (power === "Starlight") achievement(8);
     if (m.streak >= 3) achievement(9);
     if (m.streak >= 5) achievement(10);
+    if (m.streak >= 7) achievement(32);
     if (winnerCard.rank === 12) achievement(12);
     if (winnerCard.rank === 1) achievement(13);
     if (unlockAlbumCard(state.save, winnerCard.id)) m.unlocked.push({ ...winnerCard });
-    if ((m.streak >= 3 || winnerCard.rank >= 10) && unlockAlbumCard(state.save, winnerCard.id + 48))
-      m.unlocked.push({ ...winnerCard, foil: true, id: winnerCard.id + 48 });
+    for (const bonusId of bonusFinishIds(winnerCard, m.streak)) {
+      if (unlockAlbumCard(state.save, bonusId))
+        m.unlocked.push({ ...winnerCard, foil: bonusId < 96, night: bonusId >= 96, id: bonusId });
+    }
     collectionAchievements();
   } else {
     m.rivalScore += reward.score;
@@ -308,10 +353,30 @@ function endMatch() {
   else won = m.playerScore >= m.rivalScore;
   m.result = won ? "victory" : "defeat";
   m.turn = "over";
+  if (m.mode === "tour" && won && m.tourStage < 2) {
+    // Gauntlet continues: heart carries, patched by the win, and
+    // the gate screen shows the road before the next rival sits.
+    if (m.tourStage === 1) achievement(27);
+    state.tourGate = {
+      stage: m.tourStage + 1,
+      rivals: TOUR_RIVALS,
+      playerHeart: Math.min(30, Math.max(1, m.playerHeart) + TOUR_HEAL),
+      heal: TOUR_HEAL,
+      score: m.playerScore,
+      message: `${m.rivalName} bows. ${TOUR_RIVALS[m.tourStage + 1].name} is already shuffling.`,
+    };
+    soundVictory();
+    state.screen = "tourgate";
+    announce(state.tourGate.message);
+    save();
+    return;
+  }
   if (!m.recorded) {
     m.recorded = true;
     const label = m.mode === "campaign" ? ATELIERS[m.atelier].name
-      : m.mode === "daily" ? "Daily Motif" : `Duel AI ${TIER_NAMES[m.tier]}`;
+      : m.mode === "daily" ? "Daily Motif"
+      : m.mode === "tour" ? "Grand Tour"
+      : m.mode === "draft" ? "Motif Draft" : `Duel AI ${TIER_NAMES[m.tier]}`;
     recordMatch(state.save, label, won, m.playerScore);
     if (won) {
       achievement(1);
@@ -320,10 +385,14 @@ function endMatch() {
       if (m.playerHeart >= m.playerMaxHeart) achievement(17);
       if (m.mode === "campaign") {
         if (m.atelier === 0) achievement(2);
-        state.save.cleared = Math.max(state.save.cleared, Math.min(12, m.atelier + 1));
+        if (m.atelier === 12) achievement(24);
+        state.save.cleared = Math.max(state.save.cleared, Math.min(18, m.atelier + 1));
         if (state.save.cleared >= 6) achievement(3);
         if (state.save.cleared >= 12) achievement(4);
+        if (state.save.cleared >= 18) achievement(25);
       }
+      if (m.mode === "tour") achievement(26);
+      if (m.mode === "draft") achievement(28);
       if (m.mode === "daily") {
         state.save.dailyDone = new Date().toISOString().slice(0, 10);
         achievement(18);
@@ -351,7 +420,7 @@ function undoLastPlay() {
 
 function makePuzzle(index) {
   const def = PUZZLES[index];
-  const bump = Math.floor(index / 4); // later cycles run hotter
+  const bump = Math.floor(index / 4) % 3; // cycles run hotter, never past Raja
   let trump = 3;
   let leadCard;
   let hand;
@@ -436,6 +505,8 @@ function playPuzzleCard(index) {
     if (!state.save.puzzlesSolved.includes(p.index)) state.save.puzzlesSolved.push(p.index);
     achievement(19);
     if (state.save.puzzlesSolved.length >= 8) achievement(20);
+    if (state.save.puzzlesSolved.length >= 16) achievement(33);
+    if (state.save.puzzlesSolved.length >= 24) achievement(34);
     if (unlockAlbumCard(state.save, card.id)) collectionAchievements();
     save();
   } else {
@@ -456,6 +527,26 @@ function toGameCoords(event) {
   };
 }
 
+export function startDraft(seed) {
+  state.rng = makeRng(seed ?? Math.floor(Math.random() * 2147483647));
+  state.draft = {
+    offers: draftOffers(state.rng),
+    trump: Math.floor(state.rng() * 4),
+    seed: seed ?? Math.floor(Math.random() * 2147483647),
+  };
+  state.screen = "draft";
+  announce("Motif Draft: pick one of three court cards.");
+}
+
+export function startTour() {
+  state.tourGate = {
+    stage: 0, rivals: TOUR_RIVALS, playerHeart: 28, heal: TOUR_HEAL,
+    score: 0,
+    message: "Three rivals, one heart. Win, patch up, and keep walking.",
+  };
+  state.screen = "tourgate";
+}
+
 function handleButton(button) {
   const id = button.id;
   soundButton();
@@ -463,6 +554,15 @@ function handleButton(button) {
   else if (id === "mode-duel") state.tierPick = true;
   else if (id === "mode-daily") startMatch({ mode: "daily" });
   else if (id === "mode-puzzle") startPuzzle(0);
+  else if (id === "mode-tour") startTour();
+  else if (id === "mode-draft") startDraft();
+  else if (id === "draft-pick") {
+    const card = state.draft.offers[button.data];
+    startMatch({ mode: "draft", draftCard: card, trump: state.draft.trump, seed: state.draft.seed });
+  } else if (id === "tour-continue") {
+    const gate = state.tourGate;
+    startMatch({ mode: "tour", tourStage: gate.stage, carryHeart: gate.playerHeart, carryScore: gate.score });
+  }
   else if (id === "album") state.screen = "album";
   else if (id === "help") state.showHelp = true;
   else if (id === "close-help") state.showHelp = false;
@@ -475,7 +575,7 @@ function handleButton(button) {
   } else if (id.startsWith("tier-")) startMatch({ mode: "duel", tier: Number(id.slice(5)) });
   else if (id === "card") playPlayerCard(button.data);
   else if (id === "puzzle-card") playPuzzleCard(button.data);
-  else if (id === "puzzle-next") startPuzzle((state.puzzle.index + 1) % 12);
+  else if (id === "puzzle-next") startPuzzle((state.puzzle.index + 1) % 24);
   else if (id === "hint") {
     const hint = hintForPlayer(state.match);
     if (hint) {
@@ -490,7 +590,9 @@ function handleButton(button) {
     save();
   } else if (id === "rematch") {
     const m = state.match;
-    startMatch({ mode: m.mode, atelier: m.atelier >= 0 ? m.atelier : undefined, tier: m.tier });
+    if (m.mode === "tour") startTour();
+    else if (m.mode === "draft") startDraft();
+    else startMatch({ mode: m.mode, atelier: m.atelier >= 0 ? m.atelier : undefined, tier: m.tier });
   }
 }
 
@@ -600,6 +702,8 @@ function draw() {
   else if (state.screen === "duel") drawDuel(ctx, state);
   else if (state.screen === "puzzle") drawPuzzle(ctx, state);
   else if (state.screen === "end") drawEnd(ctx, state);
+  else if (state.screen === "draft") drawDraft(ctx, state);
+  else if (state.screen === "tourgate") drawTourGate(ctx, state);
   if (state.tierPick) drawTierPick();
   if (state.showHelp) drawHelp(ctx, state);
 }
@@ -619,4 +723,4 @@ if (shot) stageShot(state, shot, { startMatch });
 requestAnimationFrame(frame);
 
 // Exposed for the maker's own play-tests in a headless browser.
-window.__arunika = { state, startMatch, startPuzzle, playPlayerCard, playPuzzleCard, handleButton };
+window.__arunika = { state, startMatch, startPuzzle, startDraft, startTour, playPlayerCard, playPuzzleCard, handleButton };
